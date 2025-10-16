@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PDF RAG System</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background-color: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #333;
+            text-align: center;
+        }
+        .upload-section, .query-section {
+            margin: 30px 0;
+            padding: 20px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+        }
+        .upload-section {
+            background-color: #f9f9f9;
+        }
+        label {
+            display: block;
+            margin-bottom: 10px;
+            font-weight: bold;
+        }
+        input[type="file"], textarea, button {
+            width: 100%;
+            padding: 10px;
+            margin-bottom: 15px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            box-sizing: border-box;
+        }
+        button {
+            background-color: #007bff;
+            color: white;
+            cursor: pointer;
+            font-size: 16px;
+        }
+        button:hover {
+            background-color: #0056b3;
+        }
+        button:disabled {
+            background-color: #ccc;
+            cursor: not-allowed;
+        }
+        .status {
+            margin-top: 10px;
+            padding: 10px;
+            border-radius: 5px;
+        }
+        .status.success {
+            background-color: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+        .status.error {
+            background-color: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+        .response {
+            margin-top: 20px;
+            padding: 15px;
+            background-color: #f8f9fa;
+            border-radius: 5px;
+            border-left: 4px solid #007bff;
+        }
+        .chunks {
+            margin-top: 15px;
+        }
+        .chunk {
+            background-color: #e9ecef;
+            padding: 10px;
+            margin: 5px 0;
+            border-radius: 3px;
+            font-size: 0.9em;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>📄 PDF RAG System</h1>
+        <p>A Retrieval-Augmented Generation system for querying PDF documents using AI.</p>
+
+        <div class="upload-section">
+            <h2>Upload PDF Document</h2>
+            <input type="file" id="pdfFile" accept=".pdf" />
+            <button onclick="uploadPDF()">Upload & Process PDF</button>
+            <div id="uploadStatus"></div>
+        </div>
+
+        <div class="query-section">
+            <h2>Query Document</h2>
+            <textarea id="queryInput" rows="3" placeholder="Enter your question about the PDF content..."></textarea>
+            <button onclick="queryDocument()">Ask Question</button>
+            <div id="queryStatus"></div>
+
+            <div id="responseContainer" style="display: none;">
+                <div class="response">
+                    <h3>Answer:</h3>
+                    <div id="responseText"></div>
+                </div>
+
+                <div class="chunks">
+                    <h4>Relevant Text Chunks:</h4>
+                    <div id="chunksContainer"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        async function uploadPDF() {
+            const fileInput = document.getElementById('pdfFile');
+            const statusDiv = document.getElementById('uploadStatus');
+            const queryButton = document.querySelector('.query-section button');
+
+            if (!fileInput.files[0]) {
+                showStatus(statusDiv, 'Please select a PDF file first.', 'error');
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append('pdf', fileInput.files[0]);
+
+            queryButton.disabled = true;
+            showStatus(statusDiv, 'Processing PDF...', 'info');
+
+            try {
+                const response = await fetch('/upload', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const result = await response.json();
+
+                if (response.ok) {
+                    showStatus(statusDiv, result.message, 'success');
+                    queryButton.disabled = false;
+                    document.getElementById('queryInput').focus();
+                } else {
+                    showStatus(statusDiv, result.error, 'error');
+                }
+            } catch (error) {
+                showStatus(statusDiv, 'Error uploading PDF: ' + error.message, 'error');
+            }
+        }
+
+        async function queryDocument() {
+            const queryInput = document.getElementById('queryInput');
+            const statusDiv = document.getElementById('queryStatus');
+            const query = queryInput.value.trim();
+
+            if (!query) {
+                showStatus(statusDiv, 'Please enter a question.', 'error');
+                return;
+            }
+
+            showStatus(statusDiv, 'Generating response...', 'info');
+
+            try {
+                const response = await fetch('/query', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ query: query })
+                });
+
+                const result = await response.json();
+
+                if (response.ok) {
+                    showStatus(statusDiv, 'Response generated successfully!', 'success');
+                    displayResponse(result);
+                } else {
+                    showStatus(statusDiv, result.error, 'error');
+                }
+            } catch (error) {
+                showStatus(statusDiv, 'Error querying document: ' + error.message, 'error');
+            }
+        }
+
+        function showStatus(element, message, type) {
+            element.innerHTML = `<div class="status ${type}">${message}</div>`;
+            element.style.display = 'block';
+
+            // Auto-hide success messages after 3 seconds
+            if (type === 'success') {
+                setTimeout(() => {
+                    element.style.display = 'none';
+                }, 3000);
+            }
+        }
+
+        function displayResponse(result) {
+            const responseContainer = document.getElementById('responseContainer');
+            const responseText = document.getElementById('responseText');
+            const chunksContainer = document.getElementById('chunksContainer');
+
+            responseText.textContent = result.response;
+
+            // Clear previous chunks
+            chunksContainer.innerHTML = '';
+
+            // Display chunks
+            result.chunks.forEach((chunk, index) => {
+                const chunkDiv = document.createElement('div');
+                chunkDiv.className = 'chunk';
+                chunkDiv.innerHTML = `
+                    <strong>Chunk ${index + 1} (Score: ${chunk.score.toFixed(3)}):</strong><br>
+                    ${chunk.text}
+                `;
+                chunksContainer.appendChild(chunkDiv);
+            });
+
+            responseContainer.style.display = 'block';
+
+            // Scroll to response
+            responseContainer.scrollIntoView({ behavior: 'smooth' });
+        }
+
+        // Enable query button when user types
+        document.getElementById('queryInput').addEventListener('input', function() {
+            const queryButton = document.querySelector('.query-section button');
+            queryButton.disabled = !this.value.trim();
+        });
+
+        // Handle Enter key in textarea
+        document.getElementById('queryInput').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                queryDocument();
+            }
+        });
+    </script>
+</body>
+</html>
